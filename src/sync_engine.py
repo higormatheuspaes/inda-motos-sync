@@ -134,11 +134,11 @@ def executar_sincronizacao(on_progress=None):
 
     if erros:
         logging.warning(f"{len(erros)} erros encontrados")
-    if erros or alertas:
-        try:
-            notifier.enviar_relatorio(sincronizados, erros, alertas)
-        except Exception:
-            logging.exception("Falha ao enviar e-mail do relatório de sincronização")
+
+    try:
+        notifier.enviar_relatorio(sincronizados, erros, alertas)
+    except Exception:
+        logging.exception("Falha ao enviar e-mail do relatório de sincronização")
 
     logging.info(
         f"Sincronização finalizada: {len(sincronizados)} atualizados, {len(erros)} erros, {len(alertas)} alertas"
