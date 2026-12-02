@@ -8,6 +8,7 @@ TIPO_ESTOQUE_FISICO = 1
 OPERACAO_AJUSTE = 0
 OPERACAO_ENTRADA = 1
 ORIGEM_ENTRADA_ACERTO_SEM_VALORIZACAO = 1
+ITENS_POR_PAGINA = 100  # máximo que a API devolve por chamada
 
 
 def _headers():
@@ -35,24 +36,40 @@ def _get(caminho, params):
     return resp.json()
 
 
+def _listar_tudo(caminho, params):
+    """Junta todas as páginas de uma listagem da Magazord.
+
+    A API devolve no máximo 100 itens por chamada (mesmo pedindo limit maior)
+    e ignora o parâmetro page: a paginação é feita por offset (verificado em
+    02/12/2026, quando o catálogo passou de 100 itens e a sincronização parou).
+    """
+    itens = []
+    while True:
+        resp = _get(caminho, {**params, "limit": ITENS_POR_PAGINA, "offset": len(itens)})
+        pagina = resp["data"]
+        itens.extend(pagina)
+        if not pagina or len(itens) >= resp["total"]:
+            break
+    if len(itens) < resp["total"]:
+        raise RuntimeError("listagem da Magazord incompleta; sincronização cancelada")
+    return itens
+
+
 def listar_produtos_magazord():
     tabela = _exigir(config.MAGAZORD_TABELA_PRECO, "MAGAZORD_TABELA_PRECO")
     deposito = _exigir(config.MAGAZORD_DEPOSITO, "MAGAZORD_DEPOSITO")
-    precos = _get("/v1/listPreco", {"tabelaPreco": tabela, "limit": 5000})
-    estoques = _get("/v1/listEstoque", {"limit": 5000})
-    for resp in (precos, estoques):
-        if resp["total"] > len(resp["data"]):
-            raise RuntimeError("listagem da Magazord incompleta; sincronização cancelada")
+    precos = _listar_tudo("/v1/listPreco", {"tabelaPreco": tabela})
+    estoques = _listar_tudo("/v1/listEstoque", {})
 
     catalogo = {}
-    for p in precos["data"]:
+    for p in precos:
         preco = p.get("precoVenda")
         catalogo[p["produto"]] = {
             "nome": p["produtoNome"],
             "preco": float(preco) if preco is not None else None,
             "estoque": None,
         }
-    for e in estoques["data"]:
+    for e in estoques:
         if e["deposito"] != deposito:
             continue
         item = catalogo.setdefault(e["produto"], {"nome": e["descricaoProduto"], "preco": None, "estoque": None})
