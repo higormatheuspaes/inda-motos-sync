@@ -1,8 +1,10 @@
 import logging
 import os
 import sys
+import traceback
 
 import atualizador
+import notifier
 import sync_engine
 from gui import App
 
@@ -25,7 +27,17 @@ def main():
             logging.info(f"Atualização encontrada ({versao}); aplicando antes de sincronizar")
             atualizador.aplicar_atualizacao(versao, url, argumentos_relancar=["--sync"])
             return
-        sync_engine.executar_sincronizacao()
+        try:
+            sync_engine.executar_sincronizacao()
+        except Exception:
+            # Sem isso, o traceback ia pro stderr — que não existe no .exe
+            # (console=False) — e a falha sumia sem deixar rastro nem e-mail.
+            logging.exception("Sincronização abortada por erro inesperado")
+            try:
+                notifier.enviar_falha(traceback.format_exc())
+            except Exception:
+                logging.exception("Falha ao enviar e-mail avisando do erro na sincronização")
+            sys.exit(1)
     else:
         App().mainloop()
 

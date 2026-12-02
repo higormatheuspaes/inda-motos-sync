@@ -1,4 +1,5 @@
 import html
+import logging
 import os
 import smtplib
 from datetime import datetime
@@ -172,6 +173,33 @@ def _assunto(sincronizados, erros, alertas):
     return f"Sincronização Inda Motos — {len(sincronizados)} atualizado(s), {len(alertas)} alerta(s)"
 
 
+def _enviar(msg):
+    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as server:
+        server.starttls()
+        server.login(config.SMTP_USER, config.SMTP_PASSWORD)
+        server.send_message(msg)
+
+
+def enviar_falha(detalhes):
+    """Avisa o desenvolvedor (EMAIL_SUPORTE, não o cliente) que a
+    sincronização nem chegou ao fim (ex.: Firebird ou Magazord fora do ar),
+    pra ausência do relatório diário não passar despercebida."""
+    if not config.EMAIL_SUPORTE:
+        logging.warning("EMAIL_SUPORTE não configurado no .env; aviso de falha não enviado")
+        return
+    msg = MIMEText(
+        f"A sincronização Inda Motos de {datetime.now().strftime('%d/%m/%Y %H:%M')} "
+        "foi interrompida por um erro e NADA foi atualizado.\n\n"
+        f"Detalhes técnicos:\n\n{detalhes}",
+        "plain",
+        "utf-8",
+    )
+    msg["Subject"] = "✗ Sincronização Inda Motos FALHOU — nada foi atualizado"
+    msg["From"] = config.SMTP_USER
+    msg["To"] = config.EMAIL_SUPORTE
+    _enviar(msg)
+
+
 def enviar_relatorio(sincronizados, erros, alertas):
     msg = MIMEMultipart("related")
     msg["Subject"] = _assunto(sincronizados, erros, alertas)
@@ -192,7 +220,4 @@ def enviar_relatorio(sincronizados, erros, alertas):
         imagem.add_header("Content-Disposition", "inline", filename="logo_indamotos.png")
         msg.attach(imagem)
 
-    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as server:
-        server.starttls()
-        server.login(config.SMTP_USER, config.SMTP_PASSWORD)
-        server.send_message(msg)
+    _enviar(msg)
