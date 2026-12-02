@@ -3,7 +3,9 @@ from tkinter import ttk, messagebox
 import sys
 import threading
 import logging
+import traceback
 import atualizador
+import notifier
 import status_manager
 import sync_engine
 
@@ -489,6 +491,10 @@ class App(tk.Tk):
             sync_engine.executar_sincronizacao(on_progress=self._progresso_thread_segura)
         except Exception as e:
             logging.exception("Falha na sincronização")
+            try:
+                notifier.enviar_falha(traceback.format_exc())
+            except Exception:
+                logging.exception("Falha ao enviar e-mail avisando do erro na sincronização")
             mensagem = str(e)
             self.after(0, lambda: self._falhou(mensagem))
             return
