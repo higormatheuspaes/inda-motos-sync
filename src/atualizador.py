@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import ssl
@@ -11,7 +10,12 @@ import certifi
 import versao as _versao_build
 
 REPO = "higormatheuspaes/inda-motos-sync"
-URL_RELEASE = f"https://api.github.com/repos/{REPO}/releases/tags/latest"
+# Links diretos dos arquivos da release (não passam pela API do GitHub, que
+# limita a 60 consultas/hora por IP e dava "403 rate limit exceeded" quase
+# todo dia na rede do cliente).
+URL_DOWNLOAD = f"https://github.com/{REPO}/releases/download/latest"
+URL_VERSAO = f"{URL_DOWNLOAD}/versao.txt"
+URL_EXE = f"{URL_DOWNLOAD}/sync_inda_motos_standalone.exe"
 NOME_EXE = "sync_inda_motos.exe"
 NOME_EXE_NOVO = "sync_inda_motos.exe.novo"
 NOME_SCRIPT_TROCA = "_aplicar_atualizacao.bat"
@@ -36,15 +40,10 @@ def versao_local():
 
 
 def _info_remota():
-    req = urllib.request.Request(URL_RELEASE, headers={"User-Agent": "inda-motos-sync-updater"})
+    req = urllib.request.Request(URL_VERSAO, headers={"User-Agent": "inda-motos-sync-updater"})
     with _abrir(req, timeout=15) as resp:
-        dados = json.load(resp)
-    assets = {a["name"]: a["browser_download_url"] for a in dados.get("assets", [])}
-    if "versao.txt" not in assets or "sync_inda_motos_standalone.exe" not in assets:
-        return None
-    with _abrir(assets["versao.txt"], timeout=15) as resp:
         versao_remota = resp.read().decode("ascii").strip()
-    return versao_remota, assets["sync_inda_motos_standalone.exe"]
+    return versao_remota, URL_EXE
 
 
 def verificar_atualizacao():
