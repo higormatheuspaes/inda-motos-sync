@@ -65,7 +65,8 @@ def executar_sincronizacao(on_progress=None):
     """Roda a sincronização e retorna um resumo (usado pela GUI e pelo modo --sync).
 
     Sincroniza direto pelo SKU, sem conferir se o nome do banco bate com o da
-    Magazord. Itens com variação grande de preço/estoque são gravados do
+    Magazord. Todo produto do banco é comparado com a Magazord e gravado se
+    estiver diferente, inclusive o que foi alterado à mão no painel. Itens com variação grande de preço/estoque são gravados do
     mesmo jeito, mas entram em "alertas" para revisão (ver reverter_alerta).
 
     on_progress, se informado, é chamado como on_progress(atual, total) antes
@@ -75,10 +76,15 @@ def executar_sincronizacao(on_progress=None):
 
     produtos = db_firebird.buscar_produtos_para_sincronizar()
     estado_anterior = state_manager.carregar_estado()
-    mudancas = state_manager.calcular_mudancas(produtos, estado_anterior)
     catalogo = magazord_api.listar_produtos_magazord()
+    # Compara com o que está AGORA na Magazord (e não com o último valor que
+    # a sincronização enviou), pra corrigir também o que foi mexido à mão no
+    # painel. Ex.: a loja lança 1 unidade manualmente pra liberar o anúncio no
+    # Mercado Livre e espera que a sincronização seguinte volte ao estoque real.
+    # Quem já está igual é pulado em _ja_igual, sem chamar a API.
+    mudancas = produtos
 
-    logging.debug(f"{len(produtos)} produtos lidos, {len(mudancas)} com mudança")
+    logging.debug(f"{len(produtos)} produtos lidos")
 
     total = len(mudancas)
     if on_progress:
